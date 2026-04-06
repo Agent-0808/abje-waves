@@ -185,9 +185,17 @@ class Renderer:
                 core_layer += temp_layer
             
             # 对光晕层进行高斯模糊，形成平滑的渐变过渡
+            # 使用降采样-模糊-升采样优化大半径高斯模糊
             if np.any(halo_layer):
-                # 使用较大的 sigmaX 自动计算合适的核大小，实现大范围的柔和光晕
-                cv2.GaussianBlur(halo_layer, (0, 0), sigmaX=15.0, dst=halo_layer)
+                halo_downsample_scale: int = 4  # 光晕层降采样比例
+                halo_blur_sigma: float = 4.0  # 降采样后的模糊 sigma
+                small_halo = cv2.resize(
+                    halo_layer, 
+                    (width // halo_downsample_scale, height // halo_downsample_scale), 
+                    interpolation=cv2.INTER_LINEAR
+                )
+                cv2.GaussianBlur(small_halo, (0, 0), sigmaX=halo_blur_sigma, dst=small_halo)
+                cv2.resize(small_halo, (width, height), dst=halo_layer, interpolation=cv2.INTER_LINEAR)
             
             # 合并光晕层和核心层
             canvas_rgba = halo_layer + core_layer
@@ -196,7 +204,7 @@ class Renderer:
             if np.any(canvas_rgba):
                 cv2.GaussianBlur(canvas_rgba, (3, 3), 0, dst=canvas_rgba)
 
-            frame_out = np.clip(canvas_rgba, 0, 255).astype(np.uint8)
+            frame_out = cv2.convertScaleAbs(canvas_rgba)
             writer.append_data(frame_out)
             
             if frame_idx % 20 == 0:
